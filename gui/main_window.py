@@ -11,8 +11,17 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread
-from PySide6.QtGui import QAction, QCloseEvent, QColor, QDragEnterEvent, QDropEvent
+from PySide6.QtCore import QRectF, Qt, QThread
+from PySide6.QtGui import (
+    QAction,
+    QCloseEvent,
+    QColor,
+    QDragEnterEvent,
+    QDropEvent,
+    QPainter,
+    QPixmap,
+)
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
@@ -46,6 +55,9 @@ from gui.worker import CANCELLED, LineCountWorker
 _DELIMITER_NAMES = {"\t": "tab", ";": "semicolon", ",": "comma", "|": "pipe", " ": "space"}
 _RIGHT = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
 _MAX_PEEK_COLUMNS = 200
+_LOGO_FILE = Path(__file__).resolve().parent.parent / "assets" / "amelie_logo.svg"
+_LOGO_HEIGHT = 28      # logical pixels
+_LOGO_OPACITY = 0.7    # keep it quiet next to the content
 
 
 def human_size(size: int) -> str:
@@ -125,6 +137,9 @@ class MainWindow(QMainWindow):
         )
         context_row.addWidget(self._context)
         context_row.addWidget(self._context_folder, 1)
+        logo = self._build_logo()
+        if logo is not None:
+            context_row.addWidget(logo)
         layout.addLayout(context_row)
 
         # Stack: page 0 = drop placeholder, page 1 = file list / peek / journal
@@ -394,6 +409,27 @@ class MainWindow(QMainWindow):
             act.triggered.connect(slot)
             menu.addAction(act)
             self._tool_actions.append((group, act))
+
+    def _build_logo(self) -> QLabel | None:
+        """Small author logo at the right end of the context line, or None if missing."""
+        renderer = QSvgRenderer(str(_LOGO_FILE))
+        if not renderer.isValid():
+            return None
+        box = renderer.viewBoxF()
+        width = round(_LOGO_HEIGHT * box.width() / box.height())
+        ratio = self.devicePixelRatioF()
+        pixmap = QPixmap(round(width * ratio), round(_LOGO_HEIGHT * ratio))
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setOpacity(_LOGO_OPACITY)
+        renderer.render(painter, QRectF(0, 0, pixmap.width(), pixmap.height()))
+        painter.end()
+        pixmap.setDevicePixelRatio(ratio)
+        label = QLabel()
+        label.setPixmap(pixmap)
+        label.setAlignment(_RIGHT)
+        return label
 
     def _build_toolbar(self) -> None:
         toolbar = QToolBar("Quick Actions", self)
